@@ -107,6 +107,15 @@ public:
         pipe->InitBuffer(scaleTBuf_, taskTilingInfo_->ubSize);
     }
 
+    // gmmX permute buffer: commOutBuffer为AlltoAllV通信输出(按rank排列), permuteOutBuffer为按专家排列输出
+    __aicore__ inline void InitGmmPermBuffer(GM_ADDR commOutBuffer, GM_ADDR permuteOutBuffer)
+    {
+        recvGlobalBuffer_.SetGlobalBuffer((__gm__ hcclDataType *)commOutBuffer);
+        gmmxPermuteOutBuffer_.SetGlobalBuffer((__gm__ hcclDataType *)permuteOutBuffer);
+        TPipe *pipe = GetTPipePtr();
+        pipe->InitBuffer(gmmxPermuteTBuf_, taskTilingInfo_->ubSize);
+    }
+
     // PermuteScale: 将scaleCommOutBuffer（按rank排列）重排到recvScaleGlobalBuffer（按专家排列）
     __aicore__ inline void PermuteScale()
     {
@@ -169,6 +178,77 @@ public:
                     WaitFlag<HardEvent::MTE2_MTE3>(eventID_);
                     // 写入permuteOutBuffer（按专家排列）UB->GM
                     DataCopyPad(scalePermuteOutBuffer_[dstOffset + tile * scaleUbSize], scaleUbTensor, dataCopyParams);
+                    eventID_ = static_cast<int32_t>(permutePipe->FetchEventID<HardEvent::MTE3_MTE2>());
+                    SetFlag<HardEvent::MTE3_MTE2>(eventID_);
+                    WaitFlag<HardEvent::MTE3_MTE2>(eventID_);
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void PermuteGmmX() { PermuteGmmX(0U, e_); }
+
+    // PermuteGmmX: 将指定专家范围的gmmX通信输出从rank序重排到专家序
+    __aicore__ inline void PermuteGmmX(uint32_t startExpertIdx, uint32_t expertCount)
+    {
+        if ASCEND_IS_AIC {
+            return;
+        }
+        if ASCEND_IS_AIV {
+            if (GetBlockIdx() != 0) {
+                return;
+            }
+        }
+
+        uint32_t endExpertIdx = startExpertIdx + expertCount;
+        uint64_t axis = CeilDiv(H1_, PACK_FACTOR);
+        uint64_t gmmUbSize = taskTilingInfo_->ubSize;
+        uint64_t recvSumCntBefore[MAX_EXPERT_SIZE] = {0UL};
+        uint64_t recvSumCntAfter[MAX_EXPERT_SIZE] = {0UL};
+
+        for (uint32_t rankIndex = 0U; rankIndex < rankDim_; rankIndex++) {
+            for (uint32_t expertIdx = 0U; expertIdx < e_; expertIdx++) {
+                uint32_t posBefore = rankIndex * e_ + expertIdx;
+                recvSumCntBefore[posBefore] = static_cast<uint64_t>(recvCounts_[posBefore]);
+                if (posBefore != 0U) {
+                    recvSumCntBefore[posBefore] += recvSumCntBefore[posBefore - 1U];
+                }
+            }
+        }
+
+        for (uint32_t expertIdx = 0U; expertIdx < e_; expertIdx++) {
+            for (uint32_t rankIndex = 0U; rankIndex < rankDim_; rankIndex++) {
+                uint32_t posAfter = expertIdx * rankDim_ + rankIndex;
+                recvSumCntAfter[posAfter] = static_cast<uint64_t>(recvCounts_[rankIndex * e_ + expertIdx]);
+                if (posAfter != 0U) {
+                    recvSumCntAfter[posAfter] += recvSumCntAfter[posAfter - 1U];
+                }
+            }
+        }
+
+        TPipe *permutePipe = GetTPipePtr();
+        LocalTensor<hcclDataType> gmmUbTensor = gmmxPermuteTBuf_.Get<hcclDataType>();
+        for (uint32_t rankIndex = 0U; rankIndex < rankDim_; rankIndex++) {
+            for (uint32_t expertIdx = startExpertIdx; expertIdx < endExpertIdx; expertIdx++) {
+                uint32_t posBefore = rankIndex * e_ + expertIdx;
+                uint32_t posAfter = expertIdx * rankDim_ + rankIndex;
+                uint64_t srcOffset = (posBefore == 0U) ? 0UL : recvSumCntBefore[posBefore - 1U] * axis;
+                uint64_t dstOffset = (posAfter == 0U) ? 0UL : recvSumCntAfter[posAfter - 1U] * axis;
+                uint64_t totalCnt = static_cast<uint64_t>(recvCounts_[posBefore]) * axis;
+                uint64_t tileNum = CeilDiv(totalCnt, gmmUbSize);
+                for (uint64_t tile = 0UL; tile < tileNum; tile++) {
+                    uint64_t realLength = gmmUbSize;
+                    if (tile == tileNum - 1UL) {
+                        realLength = totalCnt - tile * gmmUbSize;
+                    }
+                    DataCopyParams dataCopyParams{1U, static_cast<uint16_t>(realLength), 0U, 0U};
+                    DataCopyPadParams dataCopyPadParams{false, 0U, 0U, 0U};
+                    DataCopyPad(gmmUbTensor, recvGlobalBuffer_[srcOffset + tile * gmmUbSize], dataCopyParams,
+                                dataCopyPadParams);
+                    eventID_ = static_cast<int32_t>(permutePipe->FetchEventID<HardEvent::MTE2_MTE3>());
+                    SetFlag<HardEvent::MTE2_MTE3>(eventID_);
+                    WaitFlag<HardEvent::MTE2_MTE3>(eventID_);
+                    DataCopyPad(gmmxPermuteOutBuffer_[dstOffset + tile * gmmUbSize], gmmUbTensor, dataCopyParams);
                     eventID_ = static_cast<int32_t>(permutePipe->FetchEventID<HardEvent::MTE3_MTE2>());
                     SetFlag<HardEvent::MTE3_MTE2>(eventID_);
                     WaitFlag<HardEvent::MTE3_MTE2>(eventID_);
@@ -254,6 +334,8 @@ public:
         hccl_.Wait(alltoAllvHandleId_[startExpertIdx]);
     }
 
+    
+
     __aicore__ inline void WaitAll(uint32_t allNum)
     {
         if ASCEND_IS_AIC {
@@ -277,6 +359,10 @@ public:
         hccl_.Finalize();
     }
 
+    
+
+    
+
 private:
     __aicore__ inline void LaunchCommBeforeCompute(uint32_t startExpertIdx, uint32_t expertNum)
     {
@@ -291,30 +377,26 @@ private:
                 alltoAllvRecvCnt[i] += static_cast<uint64_t>(recvCounts_[expertIdx + i * e_]) * axis;
             }
         }
+        // 标准前缀和：offset[i] = sum(sendCnt[0..i-1])
         alltoAllvSendOffset[0] = 0UL;
-        for (uint32_t j = 0U; j < startExpertIdx; j++) {
-            alltoAllvSendOffset[0] += static_cast<uint64_t>(sendCnt[j]) * axis;
-        }
         for (uint32_t i = 1U; i < rankDim_; i++) {
-            alltoAllvSendOffset[i] = alltoAllvSendOffset[i - 1U];
-            for (uint32_t j = 0U; j < e_; j++) {
-                alltoAllvSendOffset[i] += static_cast<uint64_t>(sendCnt[startExpertIdx + (i - 1U) * e_ + j]) * axis;
-            }
+            alltoAllvSendOffset[i] = alltoAllvSendOffset[i - 1U] + alltoAllvSendCnt[i - 1U];
         }
 
+        // recvOffset: 累积逻辑，保持跨 batch 连续性
         for (uint32_t i = 0U; i < rankDim_; i++) {
             if ((startExpertIdx == 0U) && (i == 0U)) {
                 alltoAllvRecvOffset[i] = 0UL;
-                alltoAllvRecvOffsetLastSum += alltoAllvRecvCnt[0];
             } else {
                 alltoAllvRecvOffset[i] = alltoAllvRecvOffsetLastSum;
-                alltoAllvRecvOffsetLastSum += alltoAllvRecvCnt[i];
             }
+            alltoAllvRecvOffsetLastSum += alltoAllvRecvCnt[i];
         }
         alltoAllvHandleId_[startExpertIdx] = hccl_.template AlltoAllV<true>(
             (__gm__ uint8_t *)sendGlobalBuffer_.GetPhyAddr(), alltoAllvSendCnt, alltoAllvSendOffset, hcclDataType_,
             (__gm__ uint8_t *)recvGlobalBuffer_.GetPhyAddr(), alltoAllvRecvCnt, alltoAllvRecvOffset, hcclDataType_);
     }
+
 
     __aicore__ inline void LaunchCommAfterCompute(uint32_t startExpertIdx, uint32_t expertNum)
     {
@@ -374,7 +456,11 @@ private:
     GlobalTensor<fp8_e8m0_t> recvScaleGlobalBuffer_;
     GlobalTensor<fp8_e8m0_t> scalePermuteOutBuffer_;
 
+    // gmmX permute: 将通信输出（按rank排列）重排到按专家排列
+    GlobalTensor<hcclDataType> gmmxPermuteOutBuffer_;
+
     TBuf<QuePosition::VECIN> scaleTBuf_;
+    TBuf<QuePosition::VECIN> gmmxPermuteTBuf_;
 
     int32_t eventID_ = 0;
 
