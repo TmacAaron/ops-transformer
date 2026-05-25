@@ -67,7 +67,8 @@ ge::graphStatus AlltoAllvTTQuantGmmTiling::DoGmmTiling(uint64_t gmmxMSzie)
     return ge::GRAPH_SUCCESS;
 }
 
-void AlltoAllvTTQuantGmmTiling::SetGMMQuantParams(Mc2GroupedMatmulTilingData::GMMQuantTilingData &gmmQuantTilingData) const
+void AlltoAllvTTQuantGmmTiling::SetGMMQuantParams(
+    Mc2GroupedMatmulTilingData::GMMQuantTilingData &gmmQuantTilingData) const
 {
     gmmQuantTilingData.gmmQuantParams.groupNum = SINGLE_GROUP_NUM;
     gmmQuantTilingData.gmmQuantParams.activeType = GMM_ACT_TYPE_NONE;
@@ -82,14 +83,16 @@ void AlltoAllvTTQuantGmmTiling::SetGMMQuantParams(Mc2GroupedMatmulTilingData::GM
     gmmQuantTilingData.gmmQuantParams.reserved = 0;
 }
 
-void AlltoAllvTTQuantGmmTiling::SetTilingArray(Mc2GroupedMatmulTilingData::GMMQuantTilingData &gmmQuantTilingData, uint64_t M, uint64_t N, uint64_t K) const
+void AlltoAllvTTQuantGmmTiling::SetTilingArray(Mc2GroupedMatmulTilingData::GMMQuantTilingData &gmmQuantTilingData,
+                                               uint64_t M, uint64_t N, uint64_t K) const
 {
     gmmQuantTilingData.gmmArray.mList[0] = static_cast<int32_t>(M);
     gmmQuantTilingData.gmmArray.kList[0] = static_cast<int32_t>(K);
     gmmQuantTilingData.gmmArray.nList[0] = static_cast<int32_t>(N);
 }
 
-void AlltoAllvTTQuantGmmTiling::SetTilingParams(Mc2GroupedMatmulTilingData::GMMQuantTilingData &gmmQuantTilingData, uint64_t M, uint64_t N, uint64_t K, bool transB) const
+void AlltoAllvTTQuantGmmTiling::SetTilingParams(Mc2GroupedMatmulTilingData::GMMQuantTilingData &gmmQuantTilingData,
+                                                uint64_t M, uint64_t N, uint64_t K, bool transB) const
 {
     auto &mm = gmmQuantTilingData.mmTilingData;
 
@@ -105,8 +108,9 @@ void AlltoAllvTTQuantGmmTiling::SetTilingParams(Mc2GroupedMatmulTilingData::GMMQ
     mm.baseM = std::min(static_cast<int32_t>(M), static_cast<int32_t>(BASIC_BLOCK_SIZE_256));
     mm.baseM = Ops::Base::CeilAlign(mm.baseM, static_cast<int32_t>(CUBE_BLOCK));
     mm.baseN = std::min(static_cast<int32_t>(N), static_cast<int32_t>(BASIC_BLOCK_SIZE_256));
-    mm.baseN = Ops::Base::CeilAlign(mm.baseN, transB ? static_cast<int32_t>(CUBE_BLOCK) : static_cast<int32_t>(L1_ALIGN_SIZE));
-    
+    mm.baseN =
+        Ops::Base::CeilAlign(mm.baseN, transB ? static_cast<int32_t>(CUBE_BLOCK) : static_cast<int32_t>(L1_ALIGN_SIZE));
+
     mm.baseK = std::min(static_cast<int32_t>(K), static_cast<int32_t>(BASIC_BLOCK_SIZE_128));
     mm.baseK = Ops::Base::CeilAlign(mm.baseK, static_cast<int32_t>(CUBE_REDUCE_BLOCK));
 
@@ -163,41 +167,47 @@ ge::graphStatus AlltoAllvTTQuantGmmTiling::CheckQuantMode() const
     OP_LOGD(context_->GetNodeName(), "start CheckQuantMode.");
     // check gmmXQuantMode null
     OP_TILING_CHECK(gmmXQuantModePtr_ == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmXQuantMode attr can not be null."), return ge::GRAPH_FAILED);
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmXQuantMode"), return ge::GRAPH_FAILED);
     // check gmmXQuantMode
     int64_t gmmXQuantMode = *gmmXQuantModePtr_;
     OP_TILING_CHECK(gmmXQuantMode != static_cast<int64_t>(PERTENSOR_QUANT_MODE),
-        OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmXQuantMode should be 1, but actual is %lu.", \
-            gmmXQuantMode), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "gmmXQuantMode",
+                                              std::to_string(gmmXQuantMode).c_str(), "TT_QUANT_MODE"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeightQuantMode null
     OP_TILING_CHECK(gmmWeightQuantModePtr_ == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmWeightQuantMode attr can not be null."), return ge::GRAPH_FAILED);
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmWeightQuantMode"), return ge::GRAPH_FAILED);
     // check gmmWeightQuantMode
     int64_t gmmWeightQuantMode = *gmmWeightQuantModePtr_;
     OP_TILING_CHECK(gmmWeightQuantMode != static_cast<int64_t>(PERTENSOR_QUANT_MODE),
-        OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmWeightQuantMode should be 1, but actual is %lu.", \
-            gmmWeightQuantMode), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "gmmWeightQuantMode",
+                                              std::to_string(gmmWeightQuantMode).c_str(), "TT_QUANT_MODE"),
+                    return ge::GRAPH_FAILED);
     if (hasSharedExpertFlag_) {
         // mmXQuantMode(same as gmmXQuantMode)
         int64_t mmXQuantMode = *mmXQuantModePtr_;
         OP_TILING_CHECK(mmXQuantMode != gmmXQuantMode,
-            OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmXQuantMode should be same as gmmXQuantMode(1), but actual is %lu.", \
-                mmXQuantMode), return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "mmXQuantMode",
+                                                  std::to_string(mmXQuantMode).c_str(), "same as gmmXQuantMode"),
+                        return ge::GRAPH_FAILED);
         // mmWeightQuantMode
         int64_t mmWeightQuantMode = *mmWeightQuantModePtr_;
         OP_TILING_CHECK(mmWeightQuantMode != gmmWeightQuantMode,
-            OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmWeightQuantMode should be same as gmmWeightQuantMode(1), but actual is %lu.", \
-                mmWeightQuantMode), return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "mmWeightQuantMode",
+                                                  std::to_string(mmWeightQuantMode).c_str(),
+                                                  "same as gmmWeightQuantMode"),
+                        return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
     // check group size
     auto groupSizePtr = context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_GROUP_SIZE_INDEX);
-    OP_TILING_CHECK(groupSizePtr == nullptr, OP_LOGE(context_->GetNodeName(), "The groupSize can not be null."),
+    OP_TILING_CHECK(groupSizePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "groupSize"),
         return ge::GRAPH_FAILED);
     uint64_t groupSize = *groupSizePtr;
     OP_TILING_CHECK(groupSize != 0,
-        OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, the groupSize should be 0, "
-        "but actual is %lu.", groupSize), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "groupSize", std::to_string(groupSize).c_str(),
+                                              "valid groupSize K value"),
+                    return ge::GRAPH_FAILED);
     OP_LOGD(context_->GetNodeName(), "end CheckQuantMode.");
     return ge::GRAPH_SUCCESS;
 }
@@ -207,42 +217,66 @@ ge::graphStatus AlltoAllvTTQuantGmmTiling::CheckScaleFormatAndDtype() const
     OP_LOGD(context_->GetNodeName(), "start CheckScaleFormatAndDtype.");
     // check gmmXScale null
     auto gmmXScaleDesc = context_->GetRequiredInputDesc(GMM_X_SCALE_INDEX);
-    OP_TILING_CHECK(gmmXScaleDesc == nullptr, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmXScale should not be null."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmXScaleDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmXScale"),
+                    return ge::GRAPH_FAILED);
     // check gmmXScale format
-    OP_TILING_CHECK(gmmXScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND, OP_LOGE(context_->GetNodeName(), "gmmXScale storage format should be ND, but actual is %s.", \
-        Ops::Base::ToString(gmmXScaleDesc->GetStorageFormat()).c_str()), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmXScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
+                    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "gmmXScale",
+                                               Ops::Base::ToString(gmmXScaleDesc->GetStorageFormat()).c_str(), "ND"),
+                    return ge::GRAPH_FAILED);
     // check gmmXScale dataType
-    OP_TILING_CHECK(gmmXScaleDesc->GetDataType() != ge::DT_FLOAT,OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmXScale should be float32, but actual is %s.", \
-        ge::TypeUtils::DataTypeToSerialString(gmmXScaleDesc->GetDataType()).c_str()), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmXScaleDesc->GetDataType() != ge::DT_FLOAT,
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmXScale",
+                                              Ops::Base::ToString(gmmXScaleDesc->GetDataType()).c_str(), "DT_FLOAT"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeightScale null
     auto gmmWeightScaleDesc = context_->GetRequiredInputDesc(GMM_WEIGHT_SCALE_INDEX);
-    OP_TILING_CHECK(gmmWeightScaleDesc == nullptr, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmWeightScale should not be null."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmWeightScaleDesc == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmWeightScale"), return ge::GRAPH_FAILED);
     // check gmmWeightScale format
-    OP_TILING_CHECK(gmmWeightScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND, OP_LOGE(context_->GetNodeName(), "gmmWeightScale storage format should be ND, but actual is %s.", \
-        Ops::Base::ToString(gmmWeightScaleDesc->GetStorageFormat()).c_str()), return ge::GRAPH_FAILED);    
+    OP_TILING_CHECK(gmmWeightScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
+                    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "gmmWeightScale",
+                                               Ops::Base::ToString(gmmWeightScaleDesc->GetStorageFormat()).c_str(),
+                                               "ND"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeightScale dataType
-    OP_TILING_CHECK(gmmWeightScaleDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmWeightScale should be float32, but actual is %s.", \
-        ge::TypeUtils::DataTypeToSerialString(gmmWeightScaleDesc->GetDataType()).c_str()), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmWeightScaleDesc->GetDataType() != ge::DT_FLOAT,
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmWeightScale",
+                                              Ops::Base::ToString(gmmWeightScaleDesc->GetDataType()).c_str(),
+                                              "DT_FLOAT"),
+                    return ge::GRAPH_FAILED);
     if (hasSharedExpertFlag_) {
         // check mmXScale null
         auto mmXScaleDesc = context_->GetOptionalInputDesc(MM_X_SCALE_INDEX);
-        OP_TILING_CHECK(mmXScaleDesc == nullptr, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmXScale should not be null."), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmXScaleDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mmXScale"),
+                        return ge::GRAPH_FAILED);
         // check mmXScale format
-        OP_TILING_CHECK(mmXScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND, OP_LOGE(context_->GetNodeName(), "mmXScale storage format should be ND, but actual is %s.", \
-            Ops::Base::ToString(mmXScaleDesc->GetStorageFormat()).c_str()), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmXScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
+                        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "mmXScale",
+                                                   Ops::Base::ToString(mmXScaleDesc->GetStorageFormat()).c_str(), "ND"),
+                        return ge::GRAPH_FAILED);
         // check mmXScale dataType(same as gmmXScale)
-        OP_TILING_CHECK(mmXScaleDesc->GetDataType() != gmmXScaleDesc->GetDataType(), OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, "
-            "mmXScale should be same as gmmXScale(float32), but actual is %s.",ge::TypeUtils::DataTypeToSerialString(mmXScaleDesc->GetDataType()).c_str()), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmXScaleDesc->GetDataType() != gmmXScaleDesc->GetDataType(),
+                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmXScale",
+                                                  Ops::Base::ToString(mmXScaleDesc->GetDataType()).c_str(),
+                                                  "same as gmmXScale"),
+                        return ge::GRAPH_FAILED);
         // check mmWeightScale null
         auto mmWeightScaleDesc = context_->GetOptionalInputDesc(MM_WEIGHT_SCALE_INDEX);
-        OP_TILING_CHECK(mmWeightScaleDesc == nullptr, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmWeightScale should not be null."), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmWeightScaleDesc == nullptr,
+                        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mmWeightScale"), return ge::GRAPH_FAILED);
         // check mmWeightScale format
-        OP_TILING_CHECK(mmWeightScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND, OP_LOGE(context_->GetNodeName(), "mmWeightScale storage format should be ND, but actual is %s.", \
-            Ops::Base::ToString(mmWeightScaleDesc->GetStorageFormat()).c_str()), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmWeightScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
+                        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "mmWeightScale",
+                                                   Ops::Base::ToString(mmWeightScaleDesc->GetStorageFormat()).c_str(),
+                                                   "ND"),
+                        return ge::GRAPH_FAILED);
         // check mmWeightScale dataType(same as gmmWeightScale)
         OP_TILING_CHECK(mmWeightScaleDesc->GetDataType() != gmmWeightScaleDesc->GetDataType(),
-            OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmWeightScale should be same as gmmWeightScale(float32), but actual is %s.", \
-            ge::TypeUtils::DataTypeToSerialString(context_->GetOptionalInputDesc(MM_WEIGHT_SCALE_INDEX)->GetDataType()).c_str()), return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmWeightScale",
+                                                  Ops::Base::ToString(mmWeightScaleDesc->GetDataType()).c_str(),
+                                                  "same as gmmWeightScale"),
+                        return ge::GRAPH_FAILED);
     }
     OP_LOGD(context_->GetNodeName(), "end CheckScaleFormatAndDtype.");
     return ge::GRAPH_SUCCESS;
@@ -253,35 +287,51 @@ ge::graphStatus AlltoAllvTTQuantGmmTiling::CheckInputDtype() const
     OP_LOGD(context_->GetNodeName(), "start CheckInputDtype.");
     // check gmmX datatype
     ge::DataType gmmXDataType = context_->GetInputDesc(GMM_X_INDEX)->GetDataType();
-    OP_TILING_CHECK(gmmXDataType != ge::DT_HIFLOAT8, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmX should be hifloat8, but actual is %s.", \
-                ge::TypeUtils::DataTypeToSerialString(gmmXDataType).c_str()), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmXDataType != ge::DT_HIFLOAT8,
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmX",
+                                              Ops::Base::ToString(gmmXDataType).c_str(), "DT_HIFLOAT8"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeight datatype
     ge::DataType gmmWeightDataType = context_->GetInputDesc(GMM_WEIGHT_INDEX)->GetDataType();
-    OP_TILING_CHECK(gmmWeightDataType != ge::DT_HIFLOAT8, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmWeight should be hifloat8, but actual is %s.", \
-                ge::TypeUtils::DataTypeToSerialString(gmmWeightDataType).c_str()), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmWeightDataType != ge::DT_HIFLOAT8,
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmWeight",
+                                              Ops::Base::ToString(gmmWeightDataType).c_str(), "DT_HIFLOAT8"),
+                    return ge::GRAPH_FAILED);
     // check gmmY dataType
     ge::DataType gmmYDataType = context_->GetOutputDesc(OUTPUT_GMM_Y_INDEX)->GetDataType();
-    OP_TILING_CHECK(gmmYDataType != ge::DT_FLOAT16 && gmmYDataType != ge::DT_BF16, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmY should be float16 or bfloat16, "
-        "but actual is %s.", ge::TypeUtils::DataTypeToSerialString(gmmYDataType).c_str()), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmYDataType != ge::DT_FLOAT16 && gmmYDataType != ge::DT_BF16,
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmY",
+                                              Ops::Base::ToString(gmmYDataType).c_str(), "DT_FLOAT16 or DT_BF16"),
+                    return ge::GRAPH_FAILED);
     if (permuteOutFlag_) {
         // check permuteOut dtype
         ge::DataType permuteOutDataType = context_->GetOutputDesc(OUTPUT_PERMUTE_OUT_INDEX)->GetDataType();
-        OP_TILING_CHECK(permuteOutDataType != gmmXDataType, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, permuteOut should be same as gmmX dataType(hifloat8), "
-            "but actual is %s.", ge::TypeUtils::DataTypeToSerialString(permuteOutDataType).c_str()), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(permuteOutDataType != gmmXDataType,
+                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "permuteOut",
+                                                  Ops::Base::ToString(permuteOutDataType).c_str(),
+                                                  "same as gmmXDataType"),
+                        return ge::GRAPH_FAILED);
     }
     if (hasSharedExpertFlag_) {
         // check mmX dataType(same as gmmX)
         ge::DataType mmXDataType = context_->GetOptionalInputDesc(MM_X_INDEX)->GetDataType();
-        OP_TILING_CHECK(mmXDataType != gmmXDataType, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmX should be same as gmmX(hifloat8), but actual is %s.", \
-                    ge::TypeUtils::DataTypeToSerialString(mmXDataType).c_str()), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmXDataType != gmmXDataType,
+                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmX",
+                                                  Ops::Base::ToString(mmXDataType).c_str(), "same as gmmXDataType"),
+                        return ge::GRAPH_FAILED);
         // check mmWeight dataType(same as gmmWeight)
         ge::DataType mmWeightDataType = context_->GetOptionalInputDesc(MM_WEIGHT_INDEX)->GetDataType();
-        OP_TILING_CHECK(mmWeightDataType != gmmWeightDataType, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmWeight should be same as gmmWeight(hifloat8), "
-            "but actual is %s.", ge::TypeUtils::DataTypeToSerialString(mmWeightDataType).c_str()), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmWeightDataType != gmmWeightDataType,
+                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmWeight",
+                                                  Ops::Base::ToString(mmWeightDataType).c_str(),
+                                                  "same as gmmWeightDataType"),
+                        return ge::GRAPH_FAILED);
         // check mmY dataType(same as gmmY)
         ge::DataType mmYDataType = context_->GetOutputDesc(OUTPUT_MM_Y_INDEX)->GetDataType();
-        OP_TILING_CHECK(mmYDataType != gmmYDataType, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmY should be same as gmmY(%s), but actual is %s.", \
-                    ge::TypeUtils::DataTypeToSerialString(mmYDataType).c_str(), ge::TypeUtils::DataTypeToSerialString(gmmYDataType).c_str()), return ge::GRAPH_FAILED);     
+        OP_TILING_CHECK(mmYDataType != gmmYDataType,
+                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmY",
+                                                  Ops::Base::ToString(mmYDataType).c_str(), "same as gmmYDataType"),
+                        return ge::GRAPH_FAILED);
     }
     OP_LOGD(context_->GetNodeName(), "end CheckInputDtype.");
     return ge::GRAPH_SUCCESS;
@@ -292,39 +342,57 @@ ge::graphStatus AlltoAllvTTQuantGmmTiling::CheckScaleShape() const
     OP_LOGD(context_->GetNodeName(), "start CheckScaleShape.");
     // check gmmXScale dimNum
     size_t gmmXScaleDimNum = context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDimNum();
-    OP_TILING_CHECK(gmmXScaleDimNum != DIM_ONE, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmXScale input dimNum should be 1, "
-                    "but actual dimNum is %lu.", gmmXScaleDimNum), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmXScaleDimNum != DIM_ONE, OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "gmmXScale",
+        (std::to_string(gmmXScaleDimNum) + "D").c_str(), "1D"), return ge::GRAPH_FAILED);
     // check gmmXScale shape
     int64_t gmmXScaleShape = context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
-    OP_TILING_CHECK(gmmXScaleShape != DIM_ONE, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmXScale input shape should be [1], "
-                    "but actual shape is [%lu].", gmmXScaleShape), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        gmmXScaleShape != DIM_ONE,
+        OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), "gmmXScale", std::to_string(gmmXScaleShape).c_str(), "1"),
+        return ge::GRAPH_FAILED);
     // check gmmWeightScale dimNum
     size_t gmmWeightScaleDimNum =
         context_->GetRequiredInputShape(GMM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDimNum();
-    OP_TILING_CHECK(gmmWeightScaleDimNum != DIM_ONE, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmWeightScale input dimNum should be 1, "
-                    "but actual dimNum is %lu.", gmmWeightScaleDimNum), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmWeightScaleDimNum != DIM_ONE,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "gmmWeightScale",
+                                                 (std::to_string(gmmWeightScaleDimNum) + "D").c_str(), "1D"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeightScale shape
     int64_t gmmWeightScaleShape =
         context_->GetRequiredInputShape(GMM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
-    OP_TILING_CHECK(gmmWeightScaleShape != DIM_ONE, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, gmmWeightScale input shape should be [1], "
-                    "but actual shape is [%lu].", gmmWeightScaleShape), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(gmmWeightScaleShape != DIM_ONE,
+                    OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), "gmmWeightScale",
+                                              std::to_string(gmmWeightScaleShape).c_str(), "1"),
+                    return ge::GRAPH_FAILED);
     if (hasSharedExpertFlag_) {
         // check mmXScale dimNum(same as gmmXScale)
         size_t mmXScaleDimNum = context_->GetOptionalInputShape(MM_X_SCALE_INDEX)->GetStorageShape().GetDimNum();
-        OP_TILING_CHECK(mmXScaleDimNum != gmmXScaleDimNum, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmXScaleDimNum input dimNum should be same as gmmXScale(1), "
-                        "but actual dimNum is %lu.", mmXScaleDimNum), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(mmXScaleDimNum != gmmXScaleDimNum,
+                        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "mmXScale",
+                                                     (std::to_string(mmXScaleDimNum) + "D").c_str(),
+                                                     (std::to_string(gmmXScaleDimNum) + "D").c_str()),
+                        return ge::GRAPH_FAILED);
         // check mmXScale shape
         int64_t mmXScaleShape = context_->GetOptionalInputShape(MM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
-        OP_TILING_CHECK(mmXScaleShape != DIM_ONE, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmXScaleDimNum input shape should be [1], "
-                        "but actual shape is [%lu].", mmXScaleShape), return ge::GRAPH_FAILED);
-        // check mmWeightScale dimNum(same as gmmWeightScale)
-        size_t mmWeightScaleDimNum = context_->GetOptionalInputShape(MM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDimNum();
-        OP_TILING_CHECK(mmWeightScaleDimNum != gmmWeightScaleDimNum, OP_LOGE(context_->GetNodeName(), "When pertensor quant mode, mmWeightScaleDimNum input dimNum should be same as gmmWeightScale(1), "
-                        "but actual dimNum is %lu.", mmWeightScaleDimNum), return ge::GRAPH_FAILED);
-        // check mmWeightScale shape
-        int64_t mmWeightScaleShape = context_->GetOptionalInputShape(MM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
-        OP_TILING_CHECK(mmWeightScaleShape != DIM_ONE, OP_LOGE(context_->GetNodeName(), "mmWeightScale input shape should be [1], but actual shape is [%lu]", mmWeightScaleShape), 
+        OP_TILING_CHECK(
+            mmXScaleShape != DIM_ONE,
+            OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), "mmXScale", std::to_string(mmXScaleShape).c_str(), "1"),
             return ge::GRAPH_FAILED);
+        // check mmWeightScale dimNum(same as gmmWeightScale)
+        size_t mmWeightScaleDimNum =
+            context_->GetOptionalInputShape(MM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDimNum();
+        OP_TILING_CHECK(mmWeightScaleDimNum != gmmWeightScaleDimNum,
+                        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "mmWeightScale",
+                                                     (std::to_string(mmWeightScaleDimNum) + "D").c_str(),
+                                                     (std::to_string(gmmWeightScaleDimNum) + "D").c_str()),
+                        return ge::GRAPH_FAILED);
+        // check mmWeightScale shape
+        int64_t mmWeightScaleShape =
+            context_->GetOptionalInputShape(MM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
+        OP_TILING_CHECK(mmWeightScaleShape != DIM_ONE,
+                        OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), "mmWeightScale",
+                                                  std::to_string(mmWeightScaleShape).c_str(), "1"),
+                        return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
     OP_LOGD(context_->GetNodeName(), "end CheckScaleShape.");

@@ -40,9 +40,11 @@ constexpr int32_t ANTI_REG_PRIORITY = 8;
 constexpr int32_t ASW_PRIORITY = 9;
 
 REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2TilingSplitK, SPLIT_K_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2TilingMsdGroup, MSD_GROUP_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2TilingMsdGroup,
+                             MSD_GROUP_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2Msd, MSD_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2CustomNzSplitK, CUSTOM_SPLITK_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2CustomNzSplitK,
+                             CUSTOM_SPLITK_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2TilingCustom, CUSTOM_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2TilingFixpipe, FIXPIPE_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(Mc2WeightQuantBatchMatmulV2, Mc2WeightQuantBatchMatmulV2WeightNz, WEIGHT_NZ_PRIORITY);
@@ -72,7 +74,8 @@ static ge::graphStatus Mc2WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext
             Mc2WeightQuantBatchMatmulV2Checker4MmadS8S4 wqbmmv2Checker(context);
             OP_TILING_CHECK(
                 wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "input params", "invalid",
+                    "WeightQuantBatchMatMul para check failed"),
                 return ge::GRAPH_FAILED);
             std::vector<int32_t> registerList = {ASW_PRIORITY};
             return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
@@ -80,7 +83,8 @@ static ge::graphStatus Mc2WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext
             OP_LOGI(context->GetNodeName(), "Platform not support Intrinsic_mmad s8s4");
             OP_TILING_CHECK(
                 Mc2CheckPara(context, socVersion) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "input params", "invalid",
+                    "WeightQuantBatchMatMul para check failed"),
                 return ge::GRAPH_FAILED);
             if (socVersion != platform_ascendc::SocVersion::ASCEND910B) {
                 OP_LOGI(context->GetNodeName(), "Platform support Intrinsic_data_move_l12bt bf16");

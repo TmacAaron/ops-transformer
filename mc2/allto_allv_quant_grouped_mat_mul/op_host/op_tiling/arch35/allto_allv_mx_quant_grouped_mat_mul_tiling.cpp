@@ -146,18 +146,17 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckQuantGroupSize() const
     OP_LOGD(context_->GetNodeName(), "start CheckQuantGroupSize.");
     auto groupSizePtr = context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_GROUP_SIZE_INDEX);
     OP_TILING_CHECK(groupSizePtr == nullptr,
-        OP_LOGE(context_->GetNodeName(), "The groupSize can not be null."),
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "groupSize"),
         return ge::GRAPH_FAILED);
     uint64_t groupSizeK = static_cast<uint64_t>(*groupSizePtr) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(*groupSizePtr) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(*groupSizePtr) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
-    OP_TILING_CHECK(((groupSizeM != MX_GROUP_SIZE_M && groupSizeM != 0) || 
-                    (groupSizeN != MX_GROUP_SIZE_N && groupSizeN != 0) || 
-                    (groupSizeK != MX_GROUP_SIZE_K && groupSizeK != 0)),
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode, GroupSizeM should be 1 or 0, "
-            "groupSizeN should be 1 or 0 and groupSizeK should be 32 or 0, but actual is "
-            "[groupSizeM = %lu, groupSizeN = %lu, groupSizeK = %lu].",
-            groupSizeM, groupSizeN, groupSizeK), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(((groupSizeM != MX_GROUP_SIZE_M && groupSizeM != 0) ||
+                     (groupSizeN != MX_GROUP_SIZE_N && groupSizeN != 0) ||
+                     (groupSizeK != MX_GROUP_SIZE_K && groupSizeK != 0)),
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "groupSize",
+                                              std::to_string(*groupSizePtr).c_str(), "valid M/N/K fields"),
+                    return ge::GRAPH_FAILED);
     OP_LOGD(context_->GetNodeName(), "end CheckQuantGroupSize.");
     return ge::GRAPH_SUCCESS;
 }
@@ -167,43 +166,44 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckQuantMode() const
     OP_LOGD(context_->GetNodeName(), "start CheckQuantMode.");
     // check gmmXQuantMode null
     OP_TILING_CHECK(gmmXQuantModePtr_ == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmXQuantMode attr can not be null."),
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmXQuantMode"),
         return ge::GRAPH_FAILED);
     // check gmmXQuantMode
     int64_t gmmXQuantMode = *gmmXQuantModePtr_;
     OP_TILING_CHECK(gmmXQuantMode != static_cast<int64_t>(MX_QUANT_MODE),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmXQuantMode should be 6, "
-        "but actual is %ld.", gmmXQuantMode),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "gmmXQuantMode",
+                                              std::to_string(gmmXQuantMode).c_str(), "MX_QUANT_MODE"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeightQuantMode null
     OP_TILING_CHECK(gmmWeightQuantModePtr_ == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmWeightQuantMode attr can not be null."),
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmWeightQuantMode"),
         return ge::GRAPH_FAILED);
     // check gmmWeightQuantMode
     int64_t gmmWeightQuantMode = *gmmWeightQuantModePtr_;
     OP_TILING_CHECK(gmmWeightQuantMode != static_cast<int64_t>(MX_QUANT_MODE),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmWeightQuantMode should be 6, but actual "
-        "is %ld.", gmmWeightQuantMode), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "gmmWeightQuantMode",
+                                              std::to_string(gmmWeightQuantMode).c_str(), "MX_QUANT_MODE"),
+                    return ge::GRAPH_FAILED);
     if (hasSharedExpertFlag_) {
         // check mmXQuantMode null
         OP_TILING_CHECK(mmXQuantModePtr_ == nullptr,
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmXQuantModePtr "
-            "attr can not be null."), return ge::GRAPH_FAILED);
+            OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mmXQuantMode"), return ge::GRAPH_FAILED);
         // mmXQuantMode(same as gmmXQuantMode)
         int64_t mmXQuantMode = *mmXQuantModePtr_;
         OP_TILING_CHECK(mmXQuantMode != gmmXQuantMode,
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmXQuantMode "
-            "should be same as gmmXQuantMode(6), but actual is %ld.", mmXQuantMode), return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "mmXQuantMode",
+                                                  std::to_string(mmXQuantMode).c_str(), "same as gmmXQuantMode"),
+                        return ge::GRAPH_FAILED);
         // check mmWeightQuantMode null
         OP_TILING_CHECK(mmWeightQuantModePtr_ == nullptr,
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmWeightQuantModePtr "
-            "attr can not be null."), return ge::GRAPH_FAILED);
+            OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mmWeightQuantMode"), return ge::GRAPH_FAILED);
         // mmWeightQuantMode(same as gmmWeightQuantMode)
         int64_t mmWeightQuantMode = *mmWeightQuantModePtr_;
         OP_TILING_CHECK(mmWeightQuantMode != gmmWeightQuantMode,
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmWeightQuantMode "
-            "should be same as gmmWeightQuantMode(6), but actual is %ld.", mmWeightQuantMode),
-            return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "mmWeightQuantMode",
+                                                  std::to_string(mmWeightQuantMode).c_str(),
+                                                  "same as gmmWeightQuantMode"),
+                        return ge::GRAPH_FAILED);
     }
     ge::graphStatus status = CheckQuantGroupSize();
     if (status != ge::GRAPH_SUCCESS) {
@@ -218,33 +218,36 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckGmmScale() const
     // check gmmXScale null
     auto gmmXScaleDesc = context_->GetRequiredInputDesc(GMM_X_SCALE_INDEX);
     OP_TILING_CHECK(gmmXScaleDesc == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmXScale should not be null."),
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmXScale"),
         return ge::GRAPH_FAILED);
     // check gmmXScale format
     OP_TILING_CHECK(gmmXScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
-        OP_LOGE(context_->GetNodeName(), "gmmXScale storage format should be ND, but actual is %s.",
-        Ops::Base::ToString(gmmXScaleDesc->GetStorageFormat()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "gmmXScale",
+                                               Ops::Base::ToString(gmmXScaleDesc->GetStorageFormat()).c_str(), "ND"),
+                    return ge::GRAPH_FAILED);
     // check gmmXScale dataType
     OP_TILING_CHECK(gmmXScaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmXScale should be fp8_e8m0, "
-        "but actual is %s.", ge::TypeUtils::DataTypeToSerialString(gmmXScaleDesc->GetDataType()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmXScale",
+                                              Ops::Base::ToString(gmmXScaleDesc->GetDataType()).c_str(),
+                                              "DT_FLOAT8_E8M0"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeightScale null
     auto gmmWeightScaleDesc = context_->GetRequiredInputDesc(GMM_WEIGHT_SCALE_INDEX);
     OP_TILING_CHECK(gmmWeightScaleDesc == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmWeightScale should not be null."),
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "gmmWeightScale"),
         return ge::GRAPH_FAILED);
     // check gmmWeightScale format
     OP_TILING_CHECK(gmmWeightScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
-        OP_LOGE(context_->GetNodeName(), "gmmWeightScale storage format should be ND, but actual is %s.",
-        Ops::Base::ToString(gmmWeightScaleDesc->GetStorageFormat()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "gmmWeightScale",
+                                               Ops::Base::ToString(gmmWeightScaleDesc->GetStorageFormat()).c_str(),
+                                               "ND"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeightScale dataType
     OP_TILING_CHECK(gmmWeightScaleDesc->GetDataType() != ge::DT_FLOAT8_E8M0,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmWeightScale should be fp8_e8m0, but "
-        "actual is %s.", ge::TypeUtils::DataTypeToSerialString(gmmWeightScaleDesc->GetDataType()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmWeightScale",
+                                              Ops::Base::ToString(gmmWeightScaleDesc->GetDataType()).c_str(),
+                                              "DT_FLOAT8_E8M0"),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -254,36 +257,37 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckMmScale() const
     auto mmXScaleDesc = context_->GetOptionalInputDesc(MM_X_SCALE_INDEX);
     auto gmmXScaleDesc = context_->GetRequiredInputDesc(GMM_X_SCALE_INDEX);
     OP_TILING_CHECK(mmXScaleDesc == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmXScale should not be null."),
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mmXScale"),
         return ge::GRAPH_FAILED);
     // check mmXScale format
     OP_TILING_CHECK(mmXScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
-        OP_LOGE(context_->GetNodeName(), "mmXScale storage format should be ND, but actual is %s.",
-        Ops::Base::ToString(mmXScaleDesc->GetStorageFormat()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "mmXScale",
+                                               Ops::Base::ToString(mmXScaleDesc->GetStorageFormat()).c_str(), "ND"),
+                    return ge::GRAPH_FAILED);
     // check mmXScale dataType(same as gmmXScale)
     OP_TILING_CHECK(mmXScaleDesc->GetDataType() != gmmXScaleDesc->GetDataType(),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmXScale should "
-        "be same as gmmXScale(fp8_e8m0), but actual is %s.",
-        ge::TypeUtils::DataTypeToSerialString(mmXScaleDesc->GetDataType()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmXScale",
+                                              Ops::Base::ToString(mmXScaleDesc->GetDataType()).c_str(),
+                                              "same as gmmXScale"),
+                    return ge::GRAPH_FAILED);
     // check mmWeightScale null
     auto mmWeightScaleDesc = context_->GetOptionalInputDesc(MM_WEIGHT_SCALE_INDEX);
     auto gmmWeightScaleDesc = context_->GetRequiredInputDesc(GMM_WEIGHT_SCALE_INDEX);
     OP_TILING_CHECK(mmWeightScaleDesc == nullptr,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmWeightScale should not be null."),
+        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "mmWeightScale"),
         return ge::GRAPH_FAILED);
     // check mmWeightScale format
     OP_TILING_CHECK(mmWeightScaleDesc->GetStorageFormat() != ge::Format::FORMAT_ND,
-        OP_LOGE(context_->GetNodeName(), "mmWeightScale storage format should be ND, but actual is %s.",
-        Ops::Base::ToString(mmWeightScaleDesc->GetStorageFormat()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "mmWeightScale",
+                                               Ops::Base::ToString(mmWeightScaleDesc->GetStorageFormat()).c_str(),
+                                               "ND"),
+                    return ge::GRAPH_FAILED);
     // check mmWeightScale dataType(same as gmmWeightScale)
     OP_TILING_CHECK(mmWeightScaleDesc->GetDataType() != gmmWeightScaleDesc->GetDataType(),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmWeightScale should "
-        "be same as gmmWeightScale(fp8_e8m0), but actual is %s.",
-        ge::TypeUtils::DataTypeToSerialString(mmWeightScaleDesc->GetDataType()).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmWeightScale",
+                                              Ops::Base::ToString(mmWeightScaleDesc->GetDataType()).c_str(),
+                                              "same as gmmWeightScale"),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -293,27 +297,22 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckMmInputDtype(ge::DataType gmmXDa
     // // check mmX dataType(same as gmmX)
     ge::DataType mmXDataType = context_->GetOptionalInputDesc(MM_X_INDEX)->GetDataType();
     OP_TILING_CHECK((mmXDataType != gmmXDataType),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, mmX should be same as gmmX(%s), "
-        "but actual is %s.",
-        ge::TypeUtils::DataTypeToSerialString(gmmXDataType).c_str(),
-        ge::TypeUtils::DataTypeToSerialString(mmXDataType).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmX", Ops::Base::ToString(mmXDataType).c_str(),
+                                              "same as gmmXDataType"),
+                    return ge::GRAPH_FAILED);
     // check mmWeight dataType(same as gmmWeight)
     ge::DataType mmWeightDataType = context_->GetOptionalInputDesc(MM_WEIGHT_INDEX)->GetDataType();
     OP_TILING_CHECK((mmWeightDataType != gmmWeightDataType),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, mmWeight should be same as gmmWeight(%s), "
-        "but actual is %s.",
-        ge::TypeUtils::DataTypeToSerialString(gmmWeightDataType).c_str(),
-        ge::TypeUtils::DataTypeToSerialString(mmWeightDataType).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmWeight",
+                                              Ops::Base::ToString(mmWeightDataType).c_str(),
+                                              "same as gmmWeightDataType"),
+                    return ge::GRAPH_FAILED);
     // check mmY dataType(same as gmmY)
     ge::DataType mmYDataType = context_->GetOutputDesc(OUTPUT_MM_Y_INDEX)->GetDataType();
     OP_TILING_CHECK(mmYDataType != gmmYDataType,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, mmY should be same as gmmY(%s), "
-        "but actual is %s.",
-        ge::TypeUtils::DataTypeToSerialString(gmmYDataType).c_str(),
-        ge::TypeUtils::DataTypeToSerialString(mmYDataType).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "mmY", Ops::Base::ToString(mmYDataType).c_str(),
+                                              "same as gmmYDataType"),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -324,28 +323,29 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckGmmInputDtype(ge::DataType gmmXD
         ge::DT_FLOAT4_E2M1};
     // check gmmX datatype
     OP_TILING_CHECK(std::find(legalDtypes.begin(), legalDtypes.end(), gmmXDataType) == legalDtypes.end(),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmX should be in {fp8_e5m2, fp8_e4m3, "
-            "fp4_e2m1}, but actual is %s.", ge::TypeUtils::DataTypeToSerialString(gmmXDataType).c_str()),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmX",
+                                              Ops::Base::ToString(gmmXDataType).c_str(),
+                                              "DT_FLOAT8_E5M2 or DT_FLOAT8_E4M3FN or DT_FLOAT4_E2M1"),
+                    return ge::GRAPH_FAILED);
     // check gmmWeight datatype
     OP_TILING_CHECK(std::find(legalDtypes.begin(), legalDtypes.end(), gmmWeightDataType) == legalDtypes.end(),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmWeight should be in {fp8_e5m2, fp8_e4m3, "
-            "fp4_e2m1}, but actual is %s.", ge::TypeUtils::DataTypeToSerialString(gmmWeightDataType).c_str()),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmWeight",
+                                              Ops::Base::ToString(gmmWeightDataType).c_str(),
+                                              "DT_FLOAT8_E5M2 or DT_FLOAT8_E4M3FN or DT_FLOAT4_E2M1"),
+                    return ge::GRAPH_FAILED);
     // check gmmY dataType
     OP_TILING_CHECK(gmmYDataType != ge::DT_FLOAT16 && gmmYDataType != ge::DT_BF16,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmY should be float16 or bfloat16, "
-        "but actual is %s.", ge::TypeUtils::DataTypeToSerialString(gmmYDataType).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmY",
+                                              Ops::Base::ToString(gmmYDataType).c_str(), "DT_FLOAT16 or DT_BF16"),
+                    return ge::GRAPH_FAILED);
     if (permuteOutFlag_) {
         // check permuteOut dtype
         ge::DataType permuteOutDataType = context_->GetOutputDesc(OUTPUT_PERMUTE_OUT_INDEX)->GetDataType();
         OP_TILING_CHECK(permuteOutDataType != gmmXDataType,
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode, permuteOut should be "
-            "same as gmmX dataType(%s), but actual is %s.",
-            ge::TypeUtils::DataTypeToSerialString(gmmXDataType).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(permuteOutDataType).c_str()),
-            return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "permuteOut",
+                                                  Ops::Base::ToString(permuteOutDataType).c_str(),
+                                                  "same as gmmXDataType"),
+                        return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -355,28 +355,31 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckFp4Input(ge::DataType gmmXDataTy
 {
     // mxfp4 gmmweight(same as gmmx)
     OP_TILING_CHECK(gmmXDataType != gmmWeightDataType,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and gmmx is fp4_e2m1, gmmWeight should "
-        "be same as gmmx, but actual is %s.",
-        ge::TypeUtils::DataTypeToSerialString(gmmWeightDataType).c_str()),
-        return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gmmWeight",
+                                              Ops::Base::ToString(gmmWeightDataType).c_str(), "same as gmmXDataType"),
+                    return ge::GRAPH_FAILED);
     // mxfp4 h1 is even and h1 not two
-    OP_TILING_CHECK(h1_ % 2 != 0 || h1_ == 2,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and gmmx is fp4_e2m1, h1 should be even "
-        "and not be 2, but actual is %lu.", h1_), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        h1_ % 2 != 0 || h1_ == 2,
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "H1", std::to_string(h1_).c_str(), "even and not 2"),
+        return ge::GRAPH_FAILED);
     // mxfp4 gmmweight not trans n1 is even
     OP_TILING_CHECK(!transGmmWeight_ && n1_ % 2 != 0,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and gmmx is fp4_e2m1, gmmweight not "
-        "trans n1 should be even, but actual is %lu.", n1_), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "N1", std::to_string(n1_).c_str(),
+                                              "even when !transGmmWeight_"),
+                    return ge::GRAPH_FAILED);
     // has mm
     if (hasSharedExpertFlag_) {
         // mxfp4 h2 is even and h2 not two
-        OP_TILING_CHECK(h2_ % 2 != 0 || h2_ == 2,
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and gmmx is fp4_e2m1, h2 should be even "
-            "and not be 2, but actual is %lu.", h2_), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            h2_ % 2 != 0 || h2_ == 2,
+            OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "H2", std::to_string(h2_).c_str(), "even and not 2"),
+            return ge::GRAPH_FAILED);
         // mxfp4 mmweight not trans n2 is even
         OP_TILING_CHECK(!transMmWeight_ && n2_ % 2 != 0,
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and gmmx is fp4_e2m1, mmweight not "
-            "trans n2 should be even, but actual is %lu.", n2_), return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "N2", std::to_string(n2_).c_str(),
+                                                  "even when !transMmWeight_"),
+                        return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -386,24 +389,28 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckGmmScaleShape() const
     // check gmmXScale dimNum
     size_t gmmXScaleDimNum = context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDimNum();
     OP_TILING_CHECK(gmmXScaleDimNum != DIM_THREE,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmXScale input shape should be [3], "
-        "but actual is %lu", gmmXScaleDimNum), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "gmmXScale",
+            (std::to_string(gmmXScaleDimNum) + "D").c_str(), "3D"), return ge::GRAPH_FAILED);
     // check gmmXScale shape
     uint64_t gmmExpectedH = Ops::Base::CeilDiv(h1_, MX_BASIC_FACTOR);
     uint64_t gmmXScaleDim0 = context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
     uint64_t gmmXScaleDim1 = context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ONE);
     uint64_t gmmXScaleDim2 = context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_TWO);
-    OP_TILING_CHECK((gmmXScaleDim0 != bsk_) || (gmmXScaleDim1 != gmmExpectedH) || (gmmXScaleDim2 != 2),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, the expected shape of gmmxscale is "
-        "(%lu, %lu, 2) but the actual is (%lu, %lu, %lu)",
-        bsk_, gmmExpectedH, gmmXScaleDim0, gmmXScaleDim1, gmmXScaleDim2),
+    OP_TILING_CHECK(
+        (gmmXScaleDim0 != bsk_) || (gmmXScaleDim1 != gmmExpectedH) || (gmmXScaleDim2 != 2),
+        OP_LOGE_FOR_INVALID_SHAPE(
+            context_->GetNodeName(), "gmmXScale",
+            ("[" + std::to_string(gmmXScaleDim0) + "," + std::to_string(gmmXScaleDim1) + "," +
+             std::to_string(gmmXScaleDim2) + "]")
+                .c_str(),
+            ("[bsk_=" + std::to_string(bsk_) + ", gmmExpectedH=" + std::to_string(gmmExpectedH) + ", 2]").c_str()),
         return ge::GRAPH_FAILED);
     // check gmmWeightScale dimNum
     size_t gmmWeightScaleDimNum =
         context_->GetRequiredInputShape(GMM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDimNum();
     OP_TILING_CHECK(gmmWeightScaleDimNum != DIM_FOUR,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode, gmmWeightScale input shape should be [4], "
-        "but actual is %lu", gmmWeightScaleDimNum), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "gmmWeightScale",
+            (std::to_string(gmmWeightScaleDimNum) + "D").c_str(), "4D"), return ge::GRAPH_FAILED);
     // check gmmWeightScale shape
     uint64_t gmmWeightScaleDim0 =
         context_->GetRequiredInputShape(GMM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
@@ -416,19 +423,29 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckGmmScaleShape() const
     uint64_t gmmWeightDimH = transGmmWeight_ ? gmmWeightScaleDim2 : gmmWeightScaleDim1;
     uint64_t gmmWeightDimN = transGmmWeight_ ? gmmWeightScaleDim1 : gmmWeightScaleDim2;
     if (transGmmWeight_) {
-        OP_TILING_CHECK((gmmWeightDimN != n1_) || (gmmWeightDimH != gmmExpectedH) ||
-            (gmmWeightScaleDim0 != e_) || (gmmWeightScaleDim3 != 2),
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and trans gmmWeight, the expected "
-            "shape of gmmWeightscale is (%lu, %lu, %lu, 2) but the actual is (%lu, %lu, %lu, %lu)",
-            e_, n1_, gmmExpectedH, gmmWeightScaleDim0, gmmWeightDimN, gmmWeightDimH, gmmWeightScaleDim3),
-            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK((gmmWeightDimN != n1_) || (gmmWeightDimH != gmmExpectedH) || (gmmWeightScaleDim0 != e_) ||
+                            (gmmWeightScaleDim3 != 2),
+                        OP_LOGE_FOR_INVALID_SHAPE(
+                            context_->GetNodeName(), "gmmWeightScale (transposed)",
+                            ("[" + std::to_string(gmmWeightScaleDim0) + "," + std::to_string(gmmWeightScaleDim1) + "," +
+                             std::to_string(gmmWeightScaleDim2) + "," + std::to_string(gmmWeightScaleDim3) + "]")
+                                .c_str(),
+                            ("[e_=" + std::to_string(e_) + ", n1_=" + std::to_string(n1_) +
+                             ", gmmExpectedH=" + std::to_string(gmmExpectedH) + ", 2]")
+                                .c_str()),
+                        return ge::GRAPH_FAILED);
     } else {
-        OP_TILING_CHECK((gmmWeightDimN != n1_) || (gmmWeightDimH != gmmExpectedH) ||
-            (gmmWeightScaleDim0 != e_) || (gmmWeightScaleDim3 != 2),
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and not trans gmmWeight, the expected "
-            "shape of gmmWeightscale is (%lu, %lu, %lu, 2) but the actual is (%lu, %lu, %lu, %lu)",
-            e_, gmmExpectedH, n1_, gmmWeightScaleDim0, gmmWeightDimH, gmmWeightDimN, gmmWeightScaleDim3),
-            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK((gmmWeightDimN != n1_) || (gmmWeightDimH != gmmExpectedH) || (gmmWeightScaleDim0 != e_) ||
+                            (gmmWeightScaleDim3 != 2),
+                        OP_LOGE_FOR_INVALID_SHAPE(
+                            context_->GetNodeName(), "gmmWeightScale",
+                            ("[" + std::to_string(gmmWeightScaleDim0) + "," + std::to_string(gmmWeightScaleDim1) + "," +
+                             std::to_string(gmmWeightScaleDim2) + "," + std::to_string(gmmWeightScaleDim3) + "]")
+                                .c_str(),
+                            ("[e_=" + std::to_string(e_) + ", gmmExpectedH=" + std::to_string(gmmExpectedH) +
+                             ", n1_=" + std::to_string(n1_) + ", 2]")
+                                .c_str()),
+                        return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -437,23 +454,32 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckMmScaleShape() const
 {
     // check mmXScale dimNum
     size_t mmXScaleDimNum = context_->GetOptionalInputShape(MM_X_SCALE_INDEX)->GetStorageShape().GetDimNum();
-    OP_TILING_CHECK(mmXScaleDimNum != context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDimNum(),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmXScaleDimNum input dimNum "
-        "should be 3, but actual dimNum is %lu.", mmXScaleDimNum), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        mmXScaleDimNum != context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDimNum(),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context_->GetNodeName(), "mmXScale", (std::to_string(mmXScaleDimNum) + "D").c_str(),
+            (std::to_string(context_->GetRequiredInputShape(GMM_X_SCALE_INDEX)->GetStorageShape().GetDimNum()) + "D")
+                .c_str()),
+        return ge::GRAPH_FAILED);
     // check mmXScale shape
     uint64_t mmExpectedH = Ops::Base::CeilDiv(h2_, MX_BASIC_FACTOR);
     uint64_t mmXScaleDim0 = context_->GetOptionalInputShape(MM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
     uint64_t mmXScaleDim1 = context_->GetOptionalInputShape(MM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ONE);
     uint64_t mmXScaleDim2 = context_->GetOptionalInputShape(MM_X_SCALE_INDEX)->GetStorageShape().GetDim(DIM_TWO);
-    OP_TILING_CHECK((mmXScaleDim0 != bs_) || (mmXScaleDim1 != mmExpectedH) || (mmXScaleDim2 != 2),
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, the expected shape "
-        "of mmxscale is (%lu, %lu, 2) but the actual is (%lu, %lu, %lu)",
-        bs_, mmExpectedH, mmXScaleDim0, mmXScaleDim1, mmXScaleDim2), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (mmXScaleDim0 != bs_) || (mmXScaleDim1 != mmExpectedH) || (mmXScaleDim2 != 2),
+        OP_LOGE_FOR_INVALID_SHAPE(
+            context_->GetNodeName(), "mmXScale",
+            ("[" + std::to_string(mmXScaleDim0) + "," + std::to_string(mmXScaleDim1) + "," +
+             std::to_string(mmXScaleDim2) + "]")
+                .c_str(),
+            ("[bs_=" + std::to_string(bs_) + ", mmExpectedH=" + std::to_string(mmExpectedH) + ", 2]").c_str()),
+        return ge::GRAPH_FAILED);
     // check mmWeightScale dimNum
     size_t mmWeightScaleDimNum = context_->GetOptionalInputShape(MM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDimNum();
     OP_TILING_CHECK(mmWeightScaleDimNum != DIM_THREE,
-        OP_LOGE(context_->GetNodeName(), "When mx quant mode and has shared expert, mmWeightScaleDimNum input dimNum "
-        "should be 3, but actual is %lu.", mmWeightScaleDimNum), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "mmWeightScale",
+            (std::to_string(mmWeightScaleDimNum) + "D").c_str(), "3D"), return ge::GRAPH_FAILED);
     // check mmWeightScale shape
     uint64_t mmWeightScaleDim0 =
         context_->GetOptionalInputShape(MM_WEIGHT_SCALE_INDEX)->GetStorageShape().GetDim(DIM_ZERO);
@@ -464,16 +490,24 @@ ge::graphStatus AlltoAllvMXQuantGmmTiling::CheckMmScaleShape() const
     uint64_t mmWeightDimH = transMmWeight_ ? mmWeightScaleDim1 : mmWeightScaleDim0;
     uint64_t mmWeightDimN = transMmWeight_ ? mmWeightScaleDim0 : mmWeightScaleDim1;
     if (transMmWeight_) {
-        OP_TILING_CHECK((mmWeightDimN != n2_) || (mmWeightDimH != mmExpectedH) || (mmWeightScaleDim2 != 2),
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and trans mmWeight, the expected shape of "
-            "mmWeightscale is (%lu, %lu, 2) but the actual is (%lu, %lu, %lu)",
-            n2_, mmExpectedH, mmWeightDimN, mmWeightDimH, mmWeightScaleDim2),
+        OP_TILING_CHECK(
+            (mmWeightDimN != n2_) || (mmWeightDimH != mmExpectedH) || (mmWeightScaleDim2 != 2),
+            OP_LOGE_FOR_INVALID_SHAPE(
+                context_->GetNodeName(), "mmWeightScale (transposed)",
+                ("[" + std::to_string(mmWeightScaleDim0) + "," + std::to_string(mmWeightScaleDim1) + "," +
+                 std::to_string(mmWeightScaleDim2) + "]")
+                    .c_str(),
+                ("[n2_=" + std::to_string(n2_) + ", mmExpectedH=" + std::to_string(mmExpectedH) + ", 2]").c_str()),
             return ge::GRAPH_FAILED);
     } else {
-        OP_TILING_CHECK((mmWeightDimN != n2_) || (mmWeightDimH != mmExpectedH) || (mmWeightScaleDim2 != 2),
-            OP_LOGE(context_->GetNodeName(), "When mx quant mode and not trans mmWeight, "
-            "the expected shape of mmWeightscale is (%lu, %lu, 2) but the actual is (%lu, %lu, %lu)",
-            mmExpectedH, n2_, mmWeightDimH, mmWeightDimN, mmWeightScaleDim2),
+        OP_TILING_CHECK(
+            (mmWeightDimN != n2_) || (mmWeightDimH != mmExpectedH) || (mmWeightScaleDim2 != 2),
+            OP_LOGE_FOR_INVALID_SHAPE(
+                context_->GetNodeName(), "mmWeightScale",
+                ("[" + std::to_string(mmWeightScaleDim0) + "," + std::to_string(mmWeightScaleDim1) + "," +
+                 std::to_string(mmWeightScaleDim2) + "]")
+                    .c_str(),
+                ("[mmExpectedH=" + std::to_string(mmExpectedH) + ", n2_=" + std::to_string(n2_) + ", 2]").c_str()),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
